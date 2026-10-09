@@ -1,0 +1,118 @@
+# Typeout
+
+> **Wild West Quickdraw Typing Duels & Defense Game**  
+> Built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Zustand**.
+
+Typeout is a high-speed arcade typing game set in the Wild West, merging **Neo-Brutalist** aesthetics with classic **Pixel Art**. It features zero-latency keyboard capture and two distinct game modes designed to test typing speed, peripheral vision, and ergonomic dexterity.
+
+---
+
+## Game Modes
+
+###1. 1v1 Quickdraw Duel
+A high-stakes, time-attack duel against an outlaw bot.
+* **Tension Phase:** A bold **1, 2, 3** countdown builds suspense before the prompt appears.
+* **Draw & Shoot:** The player must type the target word before the outlaw shoots.
+* **Ergonomic Progression:** Words scale from rhythmic Home-Row clusters (*casa, facha, salad*) to complex pentavocalic words (*secuoya, murcielago, quickdraw*).
+* **Misfire Penalty:** Typing an incorrect key causes a gun jam lockout.
+
+![1v1 Quickdraw Duel](./public/game_capture_2.png)
+
+---
+
+### 2. Horde Defense (Last Stand)
+Inspired by tower defense mechanics (*Plants vs. Zombies* and *Typer Shark*).
+* **Positional Defense:** The cowboy defender stands on the left holding the line.
+* **3-Lane March:** Outlaws approach in 3 distinct horizontal lanes to prevent overlapping bubbles.
+* **Active Prefix Highlighting:** As you type, matching enemy word bubbles dynamically highlight and elevate in z-index.
+* **Enter to Shoot:** Press <kbd>ENTER</kbd> to eliminate the targeted outlaw before they breach your barrier line.
+
+![Horde Defense](./public/game_capture_1.png)
+
+---
+
+## Architectural Highlights
+
+* **Decoupled Input Pipeline:** Keyboard events are captured at the window level using custom hooks (`useTypingEngine`), avoiding heavy React reconciliation cycles on high-frequency keystrokes (8-12 keys/sec).
+* **Deterministic FSM (Finite State Machine):** Game loops are modeled as explicit states (`IDLE`, `STANDOFF`, `DRAW`, `RESOLUTION`, `GAME_OVER`) via **Zustand**, preventing invalid transitions and race conditions.
+* **Typing Ergonomics Engine:** Dictionaries (English and Spanish) are categorized by physical finger travel, Home-Row dominance, and alternating hand balance. Tildes and dead-keys are omitted to preserve rapid input cadence.
+* **Lane Pacing & Depth Sorting:** Horde enemies are spawned dynamically across 3 parallel tracks with proximity checks, guaranteeing that word bubbles never obscure active targets.
+
+---
+
+## Tech Stack
+
+* **Framework:** Next.js (App Router, Turbopack)
+* **Language:** TypeScript
+* **State Management:** Zustand
+* **Styling:** Tailwind CSS (Neo-Brutalist design: hard drop shadows, thick black borders, desert earth tones)
+* **Assets & Sprites:** 2D Pixel Art animations rendered with `[image-rendering:pixelated]`
+
+---
+
+## Project Structure
+
+```text
+src/
+├── app/
+│   ├── layout.tsx                   # Global shell and typography
+│   └── page.tsx                     # Main game arena & mode switcher
+├── components/
+│   ├── duel/
+│   │   └── DuelArena.tsx            # 1v1 Quickdraw duel UI & canvas scene
+│   └── horde/
+│       └── HordeArena.tsx           # Multi-lane horde defense arena
+├── features/
+│   ├── duel/
+│   │   ├── hooks/
+│   │   │   ├── useTypingEngine.ts   # Zero-latency keyboard engine
+│   │   │   └── useDuelDirector.ts   # AI opponent reaction timers & countdown
+│   │   ├── stores/
+│   │   │   └── useDuelStore.ts      # 1v1 Duel Zustand store (FSM)
+│   │   └── utils/
+│   │       └── dictionary.ts        # Word banks (EN/ES) indexed by finger travel
+│   └── horde/
+│       ├── hooks/
+│       │   └── useHordeLoop.ts      # Horde physics & spawn requestAnimationFrame loop
+│       └── stores/
+│           └── useHordeStore.ts     # Horde defense state & lane manager
+└── public/
+    └── assets/                      # Pixel art sprites and desert scenery
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+* Node.js 18+ (tested on Node 26)
+* pnpm (recommended), npm, or yarn
+
+### Installation
+
+```bash
+# Clone the repository
+git clone https://github.com/your-username/typeout.git
+cd typeout
+
+# Install dependencies
+pnpm install
+
+# Start development server
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+### Production Build
+
+```bash
+pnpm build
+pnpm start
+```
+
+---
+
+## Asset Credits
+
+* 2D Western pixel art character sprites, backgrounds, and scenery assets by [Rudy Faile & Artists (Fiverr)](https://rudyfaile.com/2020/06/30/free-game-assets/).
