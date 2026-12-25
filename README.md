@@ -116,3 +116,15 @@ pnpm start
 ## Asset Credits
 
 * 2D Western pixel art character sprites, backgrounds, and scenery assets by [Rudy Faile & Artists (Fiverr)](https://rudyfaile.com/2020/06/30/free-game-assets/).
+* Music: "Western Streets" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to MP3.
+* Bell: Kenney, Impact Sounds (CC0).
+* Gunshots, foley, ambience and stings: generated with ElevenLabs Sound Effects.
+
+## 3D Stage
+
+`src/features/stage` draws the town with three.js. It only listens to the Zustand stores; game rules stay in `features/duel` and `features/horde`.
+
+* `voxelCowboy.ts` turns each frame of the original sprites (`spriteFrames.json`) into voxels.
+* `pixelTextures.ts` draws every surface in code, with a normal map so the pixel art catches the light.
+* `atmosphere.ts` moves the hour from afternoon to night as the match advances.
+* `postprocessing.ts` adds glow, light shafts and colour, and lowers the resolution by itself on slower GPUs.
