@@ -9,14 +9,18 @@ Typeout is a high-speed arcade typing game set in the Wild West, merging **Neo-B
 
 ## Game Modes
 
-###1. 1v1 Quickdraw Duel
+### 1. 1v1 Quickdraw Duel
 A high-stakes, time-attack duel against an outlaw bot.
 * **Tension Phase:** A bold **1, 2, 3** countdown builds suspense before the prompt appears.
 * **Draw & Shoot:** The player must type the target word before the outlaw shoots.
 * **Ergonomic Progression:** Words scale from rhythmic Home-Row clusters (*casa, facha, salad*) to complex pentavocalic words (*secuoya, murcielago, quickdraw*).
 * **Misfire Penalty:** Typing an incorrect key causes a gun jam lockout.
 
-![1v1 Quickdraw Duel](./public/game_capture_2.png)
+Each round is fought later in the day:
+
+| Round 1: Afternoon | Round 3: Sunset | Round 5: Night |
+| :---: | :---: | :---: |
+| ![Duel in the afternoon](./public/screenshots/duel_afternoon.png) | ![Duel at sunset](./public/screenshots/duel_sunset.png) | ![Duel at night](./public/screenshots/duel_night.png) |
 
 ---
 
@@ -27,7 +31,25 @@ Inspired by tower defense mechanics (*Plants vs. Zombies* and *Typer Shark*).
 * **Active Prefix Highlighting:** As you type, matching enemy word bubbles dynamically highlight and elevate in z-index.
 * **Enter to Shoot:** Press <kbd>ENTER</kbd> to eliminate the targeted outlaw before they breach your barrier line.
 
-![Horde Defense](./public/game_capture_1.png)
+The day goes by as your score grows, and night has fully fallen at 3500 points:
+
+| Afternoon | Sunset | Night |
+| :---: | :---: | :---: |
+| ![Horde in the afternoon](./public/screenshots/horde_afternoon.png) | ![Horde at sunset](./public/screenshots/horde_sunset.png) | ![Horde at night](./public/screenshots/horde_night.png) |
+
+---
+
+## Times of Day
+
+The town is a lit 3D pixel-art street whose sky, sunlight, shadows, clouds, lamps and stars change with the progress of the match. Both modes keep their original rules.
+
+| Duel round | Hour |
+| :---: | :--- |
+| 1 | Bright afternoon |
+| 2 | Golden hour |
+| 3 | Sunset |
+| 4 | Dusk, lamps lit |
+| 5 | Moonlit night |
 
 ---
 
@@ -46,7 +68,7 @@ Inspired by tower defense mechanics (*Plants vs. Zombies* and *Typer Shark*).
 * **Language:** TypeScript
 * **State Management:** Zustand
 * **Styling:** Tailwind CSS (Neo-Brutalist design: hard drop shadows, thick black borders, desert earth tones)
-* **Assets & Sprites:** 2D Pixel Art animations rendered with `[image-rendering:pixelated]`
+* **3D Stage:** three.js, with the original 2D pixel-art sprites turned into voxels
 
 ---
 
@@ -59,9 +81,12 @@ src/
 │   └── page.tsx                     # Main game arena & mode switcher
 ├── components/
 │   ├── duel/
-│   │   └── DuelArena.tsx            # 1v1 Quickdraw duel UI & canvas scene
-│   └── horde/
-│       └── HordeArena.tsx           # Multi-lane horde defense arena
+│   │   └── DuelArena.tsx            # 1v1 Quickdraw duel UI & controls
+│   ├── horde/
+│   │   └── HordeArena.tsx           # Multi-lane horde defense arena
+│   └── stage/
+│       ├── GameStage.tsx            # 3D town behind both modes
+│       └── HudPieces.tsx            # Shared HUD elements
 ├── features/
 │   ├── duel/
 │   │   ├── hooks/
@@ -71,13 +96,15 @@ src/
 │   │   │   └── useDuelStore.ts      # 1v1 Duel Zustand store (FSM)
 │   │   └── utils/
 │   │       └── dictionary.ts        # Word banks (EN/ES) indexed by finger travel
-│   └── horde/
-│       ├── hooks/
-│       │   └── useHordeLoop.ts      # Horde physics & spawn requestAnimationFrame loop
-│       └── stores/
-│           └── useHordeStore.ts     # Horde defense state & lane manager
+│   ├── horde/
+│   │   ├── hooks/
+│   │   │   └── useHordeLoop.ts      # Horde physics & spawn requestAnimationFrame loop
+│   │   └── stores/
+│   │       └── useHordeStore.ts     # Horde defense state & lane manager
+│   └── stage/                       # three.js scene, atmosphere, effects and audio
 └── public/
-    └── assets/                      # Pixel art sprites and desert scenery
+    ├── assets/                      # Sprites and audio
+    └── screenshots/                 # Images used in this README
 ```
 
 ---
