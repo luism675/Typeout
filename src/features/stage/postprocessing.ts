@@ -53,7 +53,9 @@ const FINISH = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tSource, tGlow, tHalo, tShafts;
 uniform vec3 uShaftColor;
-uniform float uNight, uHurt, uGlow;
+uniform float uNight, uHurt, uGlow, uManga, uNegative, uSepia;
+uniform vec2 uTexel;
+float tone(vec2 offset) { return dot(texture2D(tSource, vUv + offset * uTexel).rgb, vec3(0.3, 0.55, 0.15)); }
 vec3 filmic(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
   vec3 color = texture2D(tSource, vUv).rgb;
@@ -61,6 +63,28 @@ void main() {
   color += uGlow * uShaftColor * texture2D(tShafts, vUv).r;
   color = filmic(color * 0.8);
   color = mix(color, color * vec3(0.94, 0.97, 1.12) + vec3(0.006, 0.008, 0.03), uNight);
+  if (uManga > 0.0) {
+    // printed page: flat steps of strong colour, hatching in the shade and ink where the tone jumps
+    float light = dot(color, vec3(0.3, 0.55, 0.15));
+    float flatLight = (floor(light * 5.0) + 0.6) / 5.0;
+    vec3 page = mix(vec3(light), color, 1.45) * flatLight / max(light, 0.05);
+    float hatch = step(0.62, fract((gl_FragCoord.x + gl_FragCoord.y) * uTexel.y * 105.0));
+    page *= 1.0 - hatch * 0.45 * (1.0 - smoothstep(0.16, 0.3, light));
+    float l = tone(vec2(-1.5, 0.0)), r = tone(vec2(1.5, 0.0)), d = tone(vec2(0.0, -1.5)), u = tone(vec2(0.0, 1.5));
+    float ink = smoothstep(0.55, 1.0, length(vec2(r - l, u - d)) / (0.25 * (l + r + d + u) + 0.12));
+    color = mix(color, clamp(page, 0.0, 1.0) * (1.0 - ink * 0.85), uManga);
+  }
+  if (uNegative > 0.0) {
+    // stopped time spreads from the middle of the picture and turns its light inside out
+    float reach = length((vUv - 0.5) * vec2(uTexel.y / uTexel.x, 1.0));
+    float ring = smoothstep(0.05, 0.0, abs(reach - uNegative * 1.25));
+    vec3 inside = pow(1.0 - sqrt(clamp(color, 0.0, 1.0)), vec3(2.0)) * vec3(0.92, 0.82, 1.15);
+    color = mix(color, inside, step(reach, uNegative * 1.25)) + ring * vec3(0.5, 0.35, 0.8) * (1.0 - uNegative);
+  }
+  if (uSepia > 0.0) {
+    float faded = sqrt(dot(color, vec3(0.3, 0.55, 0.15)));
+    color = mix(color, pow(faded * vec3(1.08, 0.88, 0.6), vec3(1.9)), uSepia);
+  }
   vec2 c = vUv - 0.5;
   float edge = smoothstep(0.28, 0.95, length(c * vec2(1.0, 0.9)) * 1.25);
   color *= 1.0 - edge * 0.42;
@@ -96,7 +120,7 @@ export class Pipeline {
   private readonly blur = this.pass(BLUR, { tSource: null, uStep: new THREE.Vector2() });
   private readonly shafts = this.pass(SHAFTS, { tSource: null, uSun: new THREE.Vector3(), uAspect: 1 });
   private readonly finish = this.pass(FINISH, {
-    tSource: null, tGlow: null, tHalo: null, tShafts: null, uShaftColor: new THREE.Color(), uNight: 0, uHurt: 0, uGlow: 1,
+    tSource: null, tGlow: null, tHalo: null, tShafts: null, uShaftColor: new THREE.Color(), uNight: 0, uHurt: 0, uGlow: 1, uManga: 0, uNegative: 0, uSepia: 0, uTexel: new THREE.Vector2(),
   });
   private level = 1;
   private samples: number[] = [];
@@ -145,6 +169,7 @@ export class Pipeline {
     for (const target of [...this.glowTargets, this.shaftTarget]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
     for (const target of this.haloTargets) target.setSize(Math.ceil(w / 14), Math.ceil(h / 14));
     this.bright.uniforms.uTexel.value.set(1 / w, 1 / h);
+    this.finish.uniforms.uTexel.value.set(1 / w, 1 / h);
     this.shafts.uniforms.uAspect.value = width / height;
 
     const map = this.shadowLight.shadow;
@@ -184,6 +209,13 @@ export class Pipeline {
     }
   }
 
+  /** Builds every material up front, hidden things included, so none has to be built in the middle of a cut. */
+  warm() {
+    this.renderer.setRenderTarget(this.sceneTarget);
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+  }
+
   private run(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);
@@ -200,7 +232,7 @@ export class Pipeline {
     this.run(this.blur, a);
   }
 
-  render(state: { sun: THREE.Vector3; shaftColor: THREE.Color; night: number; hurt: number }) {
+  render(state: { sun: THREE.Vector3; shaftColor: THREE.Color; night: number; hurt: number; manga: boolean; negative: number; sepia: number }) {
     const { renderer, sceneTarget, glowTargets, haloTargets, shaftTarget, finish } = this;
     renderer.setRenderTarget(sceneTarget);
     renderer.render(this.scene, this.camera);
@@ -225,6 +257,9 @@ export class Pipeline {
     u.uShaftColor.value.copy(state.shaftColor);
     u.uNight.value = state.night;
     u.uHurt.value = state.hurt;
+    u.uManga.value = state.manga ? 1 : 0;
+    u.uNegative.value = state.negative;
+    u.uSepia.value = state.sepia;
     this.run(finish, null);
   }
 

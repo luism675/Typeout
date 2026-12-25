@@ -98,7 +98,114 @@ body {
   80% { transform: translateX(4px); }
 }
 
+.stand-ready {
+  animation: stand-ready 0.5s steps(2) infinite;
+}
+@keyframes stand-ready {
+  50% { background: #fff; }
+}
+
+/* --- the menu and the showdown --------------------------------------------- */
+
+.title-prompt {
+  animation: title-prompt 1.4s steps(1) infinite;
+}
+@keyframes title-prompt {
+  60% { opacity: 0; }
+}
+
+.damage {
+  animation: damage 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes damage {
+  0% { transform: scale(2); opacity: 0; }
+  20% { transform: none; opacity: 1; }
+  70% { transform: none; opacity: 1; }
+  100% { transform: translateY(-16px); opacity: 0; }
+}
+
+/* --- the round's intro --------------------------------------------------- */
+
+.cut-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: cut-flash 0.16s steps(3);
+}
+@keyframes cut-flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+
+.kana {
+  animation: kana-in 0.22s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes kana-in {
+  from { transform: scale(2.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.kana-tremble {
+  animation: kana-tremble 0.32s steps(1) infinite;
+}
+@keyframes kana-tremble {
+  0% { transform: none; }
+  25% { transform: translate(3px, -2px); }
+  50% { transform: translate(-2px, 3px); }
+  75% { transform: translate(2px, 2px); }
+}
+
+.round-title {
+  animation: round-title 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) 0.2s both;
+}
+@keyframes round-title {
+  from { transform: translateX(-60vw) skewX(-24deg); }
+  to { transform: skewX(-8deg) rotate(-2deg); }
+}
+
+/* --- the outlaw's draw, and the shot that settles it ------------------------ */
+
+/* The outlaw's hand travels along the gauge to the gun; nobody's motion setting hides how long is left. */
+.letter-cover {
+  animation: rise 0.18s ease-out 0.8s both;
+}
+
+.draw-fill {
+  transform-origin: left;
+  animation: draw-fill linear both, draw-heat steps(1) both;
+}
+@keyframes draw-fill {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+@keyframes draw-heat {
+  0% { background: #2b9348; }
+  45% { background: #ffb627; }
+  75% { background: #d90429; }
+  100% { background: #d90429; }
+}
+
+.shown-for {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  animation: shown-for steps(1);
+}
+@keyframes shown-for {
+  from, to { visibility: visible; }
+}
+
+.to-be-continued {
+  animation: to-be-continued 0.45s cubic-bezier(0.15, 0.9, 0.3, 1) both;
+}
+@keyframes to-be-continued {
+  from { transform: translateX(-120%); }
+  to { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cut-flash, .kana-tremble, .stand-ready, .title-prompt { animation: none; }
+  .kana, .round-title, .to-be-continued { animation-duration: 0.01s; }
   .letterbox { transition: none; }
   .countdown, .stamp, .rise, .rise-late, .letter-hit, .word-tag, .score-pop, .jammed { animation-duration: 0.01s; animation-delay: 0s; }
   .countdown { animation: none; }

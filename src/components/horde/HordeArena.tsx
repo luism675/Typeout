@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BIG_BUTTON, HealthPips, LanguageToggle, PANEL } from '@/components/stage/HudPieces';
+import { BIG_BUTTON, HealthPips, MenuButton, PANEL } from '@/components/stage/HudPieces';
+import { Records } from '@/components/stage/Records';
+import { StandGauge } from '@/components/stage/StandGauge';
+import { STAND_LETTERS } from '@/features/stand/stand';
 import { useHordeStore } from '@/features/horde/stores/useHordeStore';
 import { useHordeLoop } from '@/features/horde/hooks/useHordeLoop';
 import { audio } from '@/features/stage/audio';
@@ -37,12 +40,15 @@ function EnemyWord({ id, word, typed }: { id: string; word: string; typed: strin
   );
 }
 
-export function HordeArena() {
+export function HordeArena({ onExit }: { onExit: () => void }) {
   const [typedInput, setTypedInput] = useState<string>('');
   const [isMisfire, setIsMisfire] = useState<boolean>(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { isPlaying, isGameOver, score, playerHp, language, enemies, startGame, setLanguage, submitWord } = useHordeStore();
+  const {
+    isPlaying, isGameOver, score, playerHp, enemies, startGame, submitWord, typeLetter,
+    standCharge, timeStop, stopTime,
+  } = useHordeStore();
 
   // Run the physics/spawning loop
   useHordeLoop();
@@ -71,6 +77,12 @@ export function HordeArena() {
     inputRef.current?.focus();
   };
 
+  const releaseStand = () => {
+    // whatever was half typed belongs to an outlaw about to fall
+    if (stopTime()) setTypedInput('');
+    inputRef.current?.focus();
+  };
+
   const typed = typedInput.trim().toUpperCase();
 
   return (
@@ -79,18 +91,15 @@ export function HordeArena() {
         {isPlaying && enemies.map((enemy) => <EnemyWord key={enemy.id} id={enemy.id} word={enemy.word} typed={typed} />)}
       </div>
 
-      <header className="relative flex w-full items-start justify-between gap-2 lg:-mt-13">
+      <header className="relative flex w-full items-start justify-between gap-2">
         <HealthPips label="LIVES (HP)" hp={playerHp} color="#2B9348" />
-        <div className={`${PANEL} min-w-24 px-3 py-1.5 text-center sm:min-w-36 lg:mt-14`}>
+        <div className={`${PANEL} min-w-24 px-3 py-1.5 text-center sm:min-w-36`}>
           <span className="text-[11px] font-black uppercase tracking-wider text-[#7F4F24] sm:text-sm">SCORE</span>
           <p key={score} className="score-pop text-2xl font-black text-black sm:text-3xl">
             {score}
           </p>
         </div>
-        <div className={`${PANEL} flex flex-col items-end gap-1.5 px-3 py-2 sm:px-4`}>
-          <span className="text-[11px] font-black uppercase tracking-wider text-[#7F4F24] sm:text-sm">LANG</span>
-          <LanguageToggle language={language} disabled={isPlaying} onChange={setLanguage} />
-        </div>
+        <MenuButton onClick={onExit} />
       </header>
 
       <div className="pointer-events-auto relative w-full max-w-3xl">
@@ -101,11 +110,15 @@ export function HordeArena() {
           </div>
         )}
         {!isPlaying ? (
-          <button onClick={start} className={`${BIG_BUTTON} ${isGameOver ? 'bg-[#2B9348]' : 'bg-[#C84B31]'}`}>
-            {isGameOver ? 'TRY AGAIN' : 'START HORDE DEFENSE'}
-          </button>
+          <div className="flex flex-col gap-3">
+            <button onClick={start} className={`${BIG_BUTTON} ${isGameOver ? 'bg-[#2B9348]' : 'bg-[#C84B31]'}`}>
+              {isGameOver ? 'TRY AGAIN' : 'START HORDE DEFENSE'}
+            </button>
+            <Records />
+          </div>
         ) : (
           <div className="flex flex-col gap-2">
+            <StandGauge charge={standCharge} full={STAND_LETTERS.HORDE} stopped={timeStop > 0} onRelease={releaseStand} />
             <div className={`flex items-center border-4 border-black p-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,0.85)] sm:p-3 ${isMisfire ? 'jammed bg-red-100' : 'bg-white'}`}>
               <span className="hidden px-3 text-sm font-black uppercase text-[#7F4F24] sm:inline">TARGET:</span>
               <input
@@ -115,9 +128,15 @@ export function HordeArena() {
                 value={typedInput}
                 onChange={(e) => {
                   if (e.target.value.length > typedInput.length) audio.play('tick', { gain: 0.5, rate: 0.95 + e.target.value.length * 0.04 });
+                  typeLetter(typed, e.target.value.trim().toUpperCase());
                   setTypedInput(e.target.value);
                 }}
                 onKeyDown={(e) => {
+                  if (e.key === ' ') {
+                    e.preventDefault();
+                    if (!e.repeat) releaseStand();
+                    return;
+                  }
                   if (e.key !== 'Enter') return;
                   e.preventDefault();
                   fire();
@@ -136,7 +155,7 @@ export function HordeArena() {
               </button>
             </div>
             <p className="hidden text-center text-xs font-bold text-white [text-shadow:1px_1px_0_#000,0_0_6px_#000] sm:block">
-              Tip: Escribí la palabra que flota sobre el forajido y presiona <kbd className="bg-black px-1.5 py-0.5 text-[10px] text-white">ENTER</kbd> para dispararle antes de que llegue a tu posición.
+              Tip: Escribí la palabra que flota sobre el forajido y presiona <kbd className="bg-black px-1.5 py-0.5 text-[10px] text-white">ENTER</kbd> para dispararle antes de que llegue a tu posición. Con el Stand lleno, <kbd className="bg-black px-1.5 py-0.5 text-[10px] text-white">ESPACIO</kbd> detiene el tiempo y acaba con todos.
             </p>
           </div>
         )}

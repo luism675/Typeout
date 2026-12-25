@@ -115,15 +115,74 @@ export const DICTIONARY: Record<SupportedLanguage, WordDictionary> = {
   },
 };
 
+/** Optional pack, mixed in when the player turns it on. No digits or symbols, so it types like the rest. */
+const PROGRAMMING: Record<SupportedLanguage, WordDictionary> = {
+  ES: {
+    EASY: [
+      'poo', 'sudo', 'clean', 'deploy', 'docker', 'git', 'commit', 'push', 'pull', 'merge', 'bash', 'linux',
+      'nodo', 'clase', 'objeto', 'metodo', 'bucle', 'array', 'pila', 'cola', 'grafo', 'arbol', 'hash', 'cache',
+      'bug', 'debug', 'log', 'test', 'build', 'token', 'json', 'html', 'css', 'react', 'redis', 'rust', 'java',
+      'python', 'codigo', 'datos', 'tabla', 'query', 'rama', 'hilo', 'puerto', 'root', 'shell', 'vim', 'nube',
+      'solid', 'regex', 'fork', 'null', 'byte',
+    ],
+    MEDIUM: [
+      'variable', 'funcion', 'constante', 'booleano', 'servidor', 'cliente', 'backend', 'frontend',
+      'framework', 'libreria', 'interfaz', 'herencia', 'abstracto', 'recursion', 'algoritmo', 'compilar',
+      'depurar', 'refactor', 'pipeline', 'contenedor', 'kubernetes', 'terminal', 'consola', 'variables',
+      'endpoint', 'middleware', 'postgres', 'mongodb', 'typescript', 'javascript', 'promesas', 'callback',
+      'closure', 'iterador', 'puntero', 'parametro', 'argumento', 'excepcion', 'paquete', 'modulo',
+      'monolito', 'sistema', 'binario', 'firewall', 'rollback', 'webhook', 'localhost', 'produccion',
+    ],
+    HARD: [
+      'polimorfismo', 'encapsulamiento', 'abstraccion', 'microservicios', 'arquitectura', 'concurrencia',
+      'asincronico', 'sincronizacion', 'serializacion', 'autenticacion', 'autorizacion', 'encriptacion',
+      'virtualizacion', 'orquestacion', 'escalabilidad', 'mantenibilidad', 'refactorizacion', 'inmutabilidad',
+      'idempotente', 'normalizacion', 'transaccional', 'desestructuracion', 'inyeccion', 'dependencias',
+      'compilador', 'interprete', 'desbordamiento', 'segmentacion', 'criptografia', 'infraestructura',
+      'observabilidad', 'retrocompatible', 'parametrizacion', 'metaprogramacion', 'multiplataforma',
+      'balanceador', 'balanceo', 'despliegue', 'repositorio', 'versionamiento',
+    ],
+  },
+  EN: {
+    EASY: [
+      'oop', 'sudo', 'clean', 'deploy', 'docker', 'git', 'commit', 'push', 'pull', 'merge', 'bash', 'linux',
+      'node', 'class', 'object', 'method', 'loop', 'array', 'stack', 'queue', 'graph', 'tree', 'hash', 'cache',
+      'bug', 'debug', 'log', 'test', 'build', 'token', 'json', 'html', 'css', 'react', 'redis', 'rust', 'java',
+      'python', 'code', 'data', 'table', 'query', 'branch', 'thread', 'port', 'root', 'shell', 'vim', 'cloud',
+      'solid', 'regex', 'fork', 'null', 'byte',
+    ],
+    MEDIUM: [
+      'variable', 'function', 'constant', 'boolean', 'server', 'client', 'backend', 'frontend', 'framework',
+      'library', 'interface', 'inherit', 'abstract', 'recursion', 'algorithm', 'compile', 'debugger',
+      'refactor', 'pipeline', 'container', 'kubernetes', 'terminal', 'console', 'endpoint', 'middleware',
+      'postgres', 'mongodb', 'typescript', 'javascript', 'promises', 'callback', 'closure', 'iterator',
+      'pointer', 'parameter', 'argument', 'exception', 'package', 'module', 'monolith', 'overflow', 'binary',
+      'firewall', 'rollback', 'webhook', 'localhost', 'production', 'database',
+    ],
+    HARD: [
+      'polymorphism', 'encapsulation', 'abstraction', 'microservices', 'architecture', 'concurrency',
+      'asynchronous', 'synchronization', 'serialization', 'authentication', 'authorization', 'encryption',
+      'virtualization', 'orchestration', 'scalability', 'maintainability', 'refactoring', 'immutability',
+      'idempotent', 'normalization', 'transactional', 'destructuring', 'dependencies', 'injection',
+      'compiler', 'interpreter', 'stackoverflow', 'segmentation', 'cryptography', 'infrastructure',
+      'observability', 'backwards', 'parameterized', 'metaprogramming', 'multithreading', 'loadbalancer',
+      'deployment', 'repository', 'versioning', 'quicksort',
+    ],
+  },
+};
+
 /** The last words dealt, kept out of the draw so a match doesn't repeat itself. */
 const recentWords: string[] = [];
 const RECENT_LIMIT = 30;
 
 export function getRandomWord(
   difficulty: DifficultyLevel,
-  language: SupportedLanguage = 'ES'
+  language: SupportedLanguage = 'ES',
+  programming = false
 ): string {
-  const bank = DICTIONARY[language][difficulty].filter((word) => !recentWords.includes(word));
+  // a coin toss rather than one merged bank, or the bigger western one would drown the pack
+  const source = programming && Math.random() < 0.5 ? PROGRAMMING : DICTIONARY;
+  const bank = source[language][difficulty].filter((word) => !recentWords.includes(word));
   const word = bank[Math.floor(Math.random() * bank.length)];
   recentWords.push(word);
   if (recentWords.length > RECENT_LIMIT) recentWords.shift();
@@ -136,7 +195,7 @@ export function getDifficultyForRound(round: number): DifficultyLevel {
   return 'HARD';
 }
 
-export function getWordForRound(round: number, language: SupportedLanguage = 'ES'): string {
+export function getWordForRound(round: number, language: SupportedLanguage = 'ES', programming = false): string {
   const difficulty = getDifficultyForRound(round);
-  return getRandomWord(difficulty, language);
+  return getRandomWord(difficulty, language, programming);
 }

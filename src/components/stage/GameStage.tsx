@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { audio } from '@/features/stage/audio';
 import type { GameMode, WesternScene } from '@/features/stage/westernScene';
 
-/** The 3D town behind both game modes. It outlives them, so switching never reloads the scene. */
-export function GameStage({ mode }: { mode: GameMode }) {
+/** The 3D town behind the menu and every game mode. It outlives them, so switching never reloads the scene. */
+export function GameStage({ mode, aside }: { mode: GameMode; /** Whether a panel covers part of the menu. */ aside: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<WesternScene | null>(null);
   const modeRef = useRef(mode);
@@ -15,6 +15,8 @@ export function GameStage({ mode }: { mode: GameMode }) {
     modeRef.current = mode;
     sceneRef.current?.setMode(mode);
   }, [mode]);
+
+  useEffect(() => sceneRef.current?.setAside(aside), [aside]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -38,6 +40,7 @@ export function GameStage({ mode }: { mode: GameMode }) {
         if (!cancelled) setStatus('failed');
       });
 
+    audio.preload();
     window.addEventListener('pointerdown', audio.unlock);
     window.addEventListener('keydown', audio.unlock);
     return () => {

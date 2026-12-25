@@ -39,6 +39,7 @@ export interface Town {
   root: THREE.Group;
   surfaces: Record<SurfaceName, Surface>;
   lampLights: THREE.PointLight[];
+  tumbleweeds: THREE.Object3D[];
   /** 0 = the lamps are out, 1 = full night. */
   setLampGlow(amount: number, time: number): void;
   update(dt: number, time: number, wind: number): void;
@@ -533,6 +534,7 @@ export function createTown(): Town {
     root,
     surfaces,
     lampLights,
+    tumbleweeds: weeds.map((w) => w.weed),
     setLampGlow(amount, time) {
       const flicker = (phase: number) =>
         0.9 + Math.sin(time * 11 + phase) * 0.05 + Math.sin(time * 23.7 + phase * 3) * 0.05;

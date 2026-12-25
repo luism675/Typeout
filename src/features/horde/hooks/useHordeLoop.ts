@@ -23,8 +23,8 @@ export function useHordeLoop() {
       // Update positions of existing enemies
       updatePositions(deltaSec);
 
-      // Handle spawn timer (every 2.2 seconds)
-      spawnTimerRef.current += deltaSec;
+      // Handle spawn timer (every 2.2 seconds); nobody walks in while time is stopped
+      if (useHordeStore.getState().timeStop === 0) spawnTimerRef.current += deltaSec;
       if (spawnTimerRef.current >= 2.2) {
         spawnEnemy();
         spawnTimerRef.current = 0;

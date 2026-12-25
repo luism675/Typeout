@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PlayerStand } from '@/features/stand/stands';
 import frames from './spriteFrames.json';
 
 /**
@@ -14,14 +15,34 @@ const LEG_ROWS = 5;
 const HAT_COLORS = new Set(['723e17', '8e5328']);
 const FRAME_SECONDS: Record<Clip, number> = { idle: 0.24, draw: 0.05, shoot: 0.07, die: 0.1 };
 
-/** Shirt, cape and hat recolours, so a horde is a gang and not one man five times. */
-const OUTFITS: Record<string, string>[] = [
+/** Sprite colour → the colour worn instead. */
+export type Outfit = Record<string, string>;
+
+/** Shirt and cape recolours, so a horde is a gang and not one man five times. */
+export const GANG_OUTFITS: Outfit[] = [
   {},
   { e81e1e: '3f9b4f', ae1313: '2a6b3a', '482306': '2d3324' },
   { e81e1e: 'e0a52c', ae1313: 'a8701a', '482306': '55301c' },
   { e81e1e: '9a55c4', ae1313: '653089', '482306': '2b2038' },
 ];
-export const OUTFIT_COUNT = OUTFITS.length;
+
+export const tailor = (colors: Record<'shirt' | 'shirtShade' | 'cape' | 'hat' | 'hatShade', string>): Outfit => ({
+  e81e1e: colors.shirt.slice(1),
+  ae1313: colors.shirtShade.slice(1),
+  '482306': colors.cape.slice(1),
+  '8e5328': colors.hat.slice(1),
+  '723e17': colors.hatShade.slice(1),
+});
+
+/** The same for the player's side, whose sprite has other colours. */
+export const tailorStand = (colors: NonNullable<PlayerStand['colors']>): Outfit => ({
+  '9ce7ff': colors.shirt.slice(1),
+  '6bbed9': colors.shirtShade.slice(1),
+  '4b6a8d': colors.trousers.slice(1),
+  '334f6e': colors.trousersShade.slice(1),
+  '8e5328': colors.hat.slice(1),
+  '723e17': colors.hatShade.slice(1),
+});
 
 interface Voxel {
   x: number;
@@ -61,7 +82,7 @@ function depths(voxels: Voxel[], standing: boolean) {
   return out;
 }
 
-function buildGeometry(voxels: Voxel[], depth: Map<string, number>, outfit: Record<string, string>, pivotY = 0) {
+export function buildGeometry(voxels: Voxel[], depth: Map<string, number>, outfit: Record<string, string>, pivotY = 0) {
   const position: number[] = [];
   const normal: number[] = [];
   const color: number[] = [];
@@ -106,12 +127,11 @@ interface CowboyModel {
 
 const modelCache = new Map<string, CowboyModel>();
 
-function getModel(who: Who, outfitIndex: number): CowboyModel {
-  const key = `${who}${outfitIndex}`;
+function getModel(who: Who, outfit: Outfit): CowboyModel {
+  const key = who + JSON.stringify(outfit);
   const cached = modelCache.get(key);
   if (cached) return cached;
 
-  const outfit = OUTFITS[outfitIndex];
   const clip = (name: Clip) =>
     frames[who][name].map((_, i) => {
       const voxels = readFrame(who, name, i);
@@ -151,33 +171,88 @@ export class VoxelCowboy {
   private readonly body: THREE.Mesh;
   private readonly legs: THREE.Mesh[];
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private readonly model: CowboyModel;
+  private readonly glow = new THREE.Color(0);
+  private model: CowboyModel;
   private clip: Clip | 'walk' = 'idle';
   private clock = Math.random();
   private recoil = 0;
   private flinch = 0;
   private stride = 0;
+  /** How far a slow draw has got, 0…1; null while the clips run on their own clock. */
+  private reach: number | null = null;
+  private weapon: THREE.Object3D | null = null;
+  private crest: THREE.Object3D | null = null;
   onStep?: () => void;
 
-  constructor(who: Who, outfit = 0) {
+  /** With a `spirit` colour it is not a man but the ghost of one: see-through, glowing and without a shadow. */
+  constructor(private readonly who: Who, outfit: Outfit = {}, spirit?: string) {
     this.model = getModel(who, outfit);
+    if (spirit) {
+      this.material.transparent = true;
+      this.material.opacity = 0.82;
+      this.haunt(spirit);
+    }
     this.body = new THREE.Mesh(this.model.clips.idle[0], this.material);
     this.legs = [this.model.backLeg, this.model.frontLeg].map((g) => new THREE.Mesh(g, this.material));
     for (const leg of this.legs) {
       leg.position.y = LEG_ROWS * VOXEL;
       leg.visible = false;
     }
-    for (const mesh of [this.body, ...this.legs]) mesh.castShadow = mesh.receiveShadow = true;
+    for (const mesh of [this.body, ...this.legs]) mesh.castShadow = mesh.receiveShadow = !spirit;
     this.rig.add(this.body, ...this.legs);
     this.root.add(this.rig);
   }
 
+  /** Changes clothes on the spot. */
+  wear(outfit: Outfit) {
+    this.model = getModel(this.who, outfit);
+    this.legs[0].geometry = this.model.backLeg;
+    this.legs[1].geometry = this.model.frontLeg;
+  }
+
+  /** Puts a weapon in the hand, over the gun the sprite was drawn with. */
+  hold(weapon: THREE.Object3D | null) {
+    this.weapon?.removeFromParent();
+    this.weapon = weapon;
+    if (weapon) this.rig.add(weapon);
+  }
+
+  /** Hangs something behind the head. */
+  adorn(crest: THREE.Object3D | null) {
+    this.crest?.removeFromParent();
+    this.crest = crest;
+    if (!crest) return;
+    crest.position.set(-0.5 * VOXEL, 11 * VOXEL, -3 * VOXEL);
+    this.rig.add(crest);
+  }
+
+  /** At the hip while nothing happens, level once it is drawn. */
+  private carry(weapon: THREE.Object3D) {
+    const drawn = this.clip === 'draw' || this.clip === 'shoot';
+    weapon.visible = this.clip !== 'die';
+    if (drawn) weapon.position.set(3 * VOXEL, 7 * VOXEL, VOXEL);
+    else weapon.position.set(3 * VOXEL, 4 * VOXEL, 1.5 * VOXEL);
+    weapon.rotation.z = drawn ? 0 : -0.95;
+  }
+
+  /** The colour a spirit glows in. */
+  haunt(spirit: string) {
+    this.glow.set(spirit).multiplyScalar(0.55);
+  }
+
   play(clip: Clip | 'walk') {
+    this.reach = null;
     if (this.clip === clip && clip !== 'shoot') return;
     this.clip = clip;
     this.clock = 0;
     if (clip === 'shoot') this.recoil = 1;
     for (const leg of this.legs) leg.visible = clip === 'walk';
+  }
+
+  /** Reaches for the gun little by little instead of whipping it out; at 1 it is about to fire. */
+  reachForGun(progress: number) {
+    if (this.clip !== 'draw') this.play('draw');
+    this.reach = Math.min(1, progress);
   }
 
   hit() {
@@ -204,16 +279,20 @@ export class VoxelCowboy {
       this.body.rotation.y = Math.sin(this.stride) * 0.12;
     } else {
       const set = this.model.clips[this.clip];
-      const index = Math.floor(this.clock / FRAME_SECONDS[this.clip]);
+      const index = this.reach === null
+        ? Math.floor(this.clock / FRAME_SECONDS[this.clip])
+        : Math.floor(this.reach * (set.length - 0.01)); // the last frames, gun in hand, are the final warning
       this.body.geometry = set[this.clip === 'idle' ? index % set.length : Math.min(index, set.length - 1)];
       this.body.rotation.y = 0;
       if (this.clip !== 'die') lean = Math.sin(this.clock * 1.7) * 0.012;
+      if (this.reach !== null) lean -= this.reach * 0.05;
     }
+    if (this.weapon) this.carry(this.weapon);
     const kick = this.recoil * this.recoil;
     const jolt = Math.sin(this.flinch * Math.PI);
     this.rig.position.set(-kick * 0.16 - jolt * 0.28, lift, 0);
     this.rig.rotation.z = lean + kick * 0.13 + jolt * 0.24;
-    this.material.emissive.setRGB(this.flinch * 0.55, this.flinch * 0.06, this.flinch * 0.03);
+    this.material.emissive.setRGB(this.glow.r + this.flinch * 0.55, this.glow.g + this.flinch * 0.06, this.glow.b + this.flinch * 0.03);
   }
 
   muzzle(target: THREE.Vector3) {

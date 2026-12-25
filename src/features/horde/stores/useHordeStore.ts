@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import { getRandomWord, SupportedLanguage } from '@/features/duel/utils/dictionary';
+import { useWordPackStore } from '@/features/duel/stores/useWordPackStore';
+import { useLanguageStore } from '@/features/settings/useLanguageStore';
+import { breakStand, chargeStand, STAND_LETTERS, TIME_STOP_SECONDS } from '@/features/stand/stand';
+import { useStatsStore } from '@/features/stats/useStatsStore';
+import { getRandomWord } from '@/features/duel/utils/dictionary';
 
 export interface HordeEnemy {
   id: string;
@@ -14,21 +18,28 @@ interface HordeState {
   isGameOver: boolean;
   score: number;
   playerHp: number;
-  language: SupportedLanguage;
   enemies: HordeEnemy[];
   isShooting: boolean;
   lastEliminatedId: string | null;
+  /** Clean letters stored in the player's Stand. */
+  standCharge: number;
+  /** Seconds of stopped time left. When they run out, every outlaw on screen falls. */
+  timeStop: number;
 
   // Actions
   startGame: () => void;
   resetGame: () => void;
-  setLanguage: (lang: SupportedLanguage) => void;
   spawnEnemy: () => void;
   updatePositions: (deltaSec: number) => void;
+  /** Keeps count of the keys: `before` is what was already typed when `after` came. */
+  typeLetter: (before: string, after: string) => void;
   submitWord: (typedWord: string) => boolean;
+  /** Spends a full Stand; false without one, or with nobody to use it on. */
+  stopTime: () => boolean;
 }
 
 const INITIAL_HP = 3;
+const pointsFor = (enemy: HordeEnemy) => 100 + enemy.word.length * 10;
 const PLAYER_THRESHOLD_X = 16; // When enemy reaches this position, player takes damage
 
 export const useHordeStore = create<HordeState>((set, get) => ({
@@ -36,14 +47,11 @@ export const useHordeStore = create<HordeState>((set, get) => ({
   isGameOver: false,
   score: 0,
   playerHp: INITIAL_HP,
-  language: 'ES',
   enemies: [],
   isShooting: false,
   lastEliminatedId: null,
-
-  setLanguage: (language) => {
-    set({ language });
-  },
+  standCharge: 0,
+  timeStop: 0,
 
   startGame: () => {
     set({
@@ -54,6 +62,8 @@ export const useHordeStore = create<HordeState>((set, get) => ({
       enemies: [],
       isShooting: false,
       lastEliminatedId: null,
+      standCharge: 0,
+      timeStop: 0,
     });
   },
 
@@ -66,11 +76,13 @@ export const useHordeStore = create<HordeState>((set, get) => ({
       enemies: [],
       isShooting: false,
       lastEliminatedId: null,
+      standCharge: 0,
+      timeStop: 0,
     });
   },
 
   spawnEnemy: () => {
-    const { isPlaying, isGameOver, language, enemies } = get();
+    const { isPlaying, isGameOver, enemies } = get();
     if (!isPlaying || isGameOver) return;
 
     // Max 5 enemies on screen simultaneously to keep typing readable
@@ -79,7 +91,7 @@ export const useHordeStore = create<HordeState>((set, get) => ({
     // Pick difficulty based on score
     const currentScore = get().score;
     const difficulty = currentScore < 500 ? 'EASY' : currentScore < 1500 ? 'MEDIUM' : 'HARD';
-    const newWord = getRandomWord(difficulty, language);
+    const newWord = getRandomWord(difficulty, useLanguageStore.getState().language, useWordPackStore.getState().programming);
 
     // Prevent duplicate active words
     const existingWords = new Set(enemies.map((e) => e.word));
@@ -107,8 +119,15 @@ export const useHordeStore = create<HordeState>((set, get) => ({
   },
 
   updatePositions: (deltaSec: number) => {
-    const { isPlaying, isGameOver, enemies, playerHp } = get();
+    const { isPlaying, isGameOver, enemies, playerHp, score, timeStop } = get();
     if (!isPlaying || isGameOver) return;
+
+    if (timeStop > 0) {
+      const left = Math.max(0, timeStop - deltaSec);
+      if (left > 0) set({ timeStop: left });
+      else set({ timeStop: 0, enemies: [], score: enemies.reduce((sum, enemy) => sum + pointsFor(enemy), score) });
+      return;
+    }
 
     let nextHp = playerHp;
     const remainingEnemies: HordeEnemy[] = [];
@@ -131,6 +150,7 @@ export const useHordeStore = create<HordeState>((set, get) => ({
         isPlaying: false,
         enemies: remainingEnemies,
       });
+      useStatsStore.getState().recordHorde(score);
     } else {
       set({
         playerHp: nextHp,
@@ -139,8 +159,21 @@ export const useHordeStore = create<HordeState>((set, get) => ({
     }
   },
 
+  typeLetter: (before, after) => {
+    if (after.length !== before.length + 1 || !after.startsWith(before)) return;
+    const { recordLetter } = useStatsStore.getState();
+    const aimedAt = get().enemies.filter((enemy) => enemy.word.startsWith(before) && enemy.word.length > before.length);
+    if (aimedAt.some((enemy) => enemy.word.startsWith(after))) {
+      recordLetter(after[after.length - 1], true);
+    } else if (before && aimedAt.length > 0) {
+      // before the first letter there is no telling which outlaw it was meant for
+      const nearest = aimedAt.reduce((a, b) => (b.x < a.x ? b : a));
+      recordLetter(nearest.word[before.length], false);
+    }
+  },
+
   submitWord: (typedWord: string) => {
-    const { isPlaying, isGameOver, enemies, score } = get();
+    const { isPlaying, isGameOver, enemies, score, standCharge } = get();
     if (!isPlaying || isGameOver) return false;
 
     const normalized = typedWord.trim().toUpperCase();
@@ -158,9 +191,10 @@ export const useHordeStore = create<HordeState>((set, get) => ({
 
       set({
         enemies: nextEnemies,
-        score: score + 100 + eliminated.word.length * 10,
+        score: score + pointsFor(eliminated),
         isShooting: true,
         lastEliminatedId: eliminated.id,
+        standCharge: chargeStand(standCharge, eliminated.word.length, STAND_LETTERS.HORDE),
       });
 
       // Brief shooting pose timeout
@@ -171,6 +205,14 @@ export const useHordeStore = create<HordeState>((set, get) => ({
       return true;
     }
 
+    set({ standCharge: breakStand(standCharge, STAND_LETTERS.HORDE) });
     return false;
+  },
+
+  stopTime: () => {
+    const { isPlaying, enemies, standCharge, timeStop } = get();
+    if (!isPlaying || enemies.length === 0 || timeStop > 0 || standCharge < STAND_LETTERS.HORDE) return false;
+    set({ standCharge: 0, timeStop: TIME_STOP_SECONDS });
+    return true;
   },
 }));

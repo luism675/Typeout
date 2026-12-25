@@ -1,20 +1,37 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { DuelTelemetry } from '../stores/useDuelStore';
 
+/** Keys still on their way to the old word when a rival switches it are let go, in milliseconds. */
+export const SWAP_GRACE = 350;
+
+/** Always the same object, so that resetting twice is not a change. */
+const NOTHING_TYPED = { word: '', text: '' };
+
 interface UseTypingEngineProps {
   targetWord: string;
   isDuelActive: boolean;
   onSuccess: (telemetry: DuelTelemetry) => void;
-  onMismatch?: () => void;
+  /** Both are told which letter of the word was being typed. */
+  onHit?: (index: number) => void;
+  onMismatch?: (index: number) => void;
+  /** How long a wrong key locks the hands, in milliseconds. */
+  jamMs?: number;
+  /** How long keys are let go after the word changes, in milliseconds. */
+  graceMs?: number;
 }
 
 export function useTypingEngine({
   targetWord,
   isDuelActive,
   onSuccess,
+  onHit,
   onMismatch,
+  jamMs = 250,
+  graceMs = SWAP_GRACE,
 }: UseTypingEngineProps) {
-  const [typedInput, setTypedInput] = useState<string>('');
+  // kept with its word, so that a switched one starts from nothing
+  const [typed, setTyped] = useState(NOTHING_TYPED);
+  const typedInput = typed.word === targetWord ? typed.text : '';
   const [isJammed, setIsJammed] = useState<boolean>(false);
 
   // High-frequency telemetry references (zero re-render overhead)
@@ -22,9 +39,10 @@ export function useTypingEngine({
   const totalKeystrokesRef = useRef<number>(0);
   const correctKeystrokesRef = useRef<number>(0);
   const comboRef = useRef<number>(0);
+  const wordSinceRef = useRef<number>(0);
 
   const resetEngine = useCallback(() => {
-    setTypedInput('');
+    setTyped(NOTHING_TYPED);
     setIsJammed(false);
     startTimeRef.current = null;
     totalKeystrokesRef.current = 0;
@@ -51,6 +69,10 @@ export function useTypingEngine({
   }, []);
 
   useEffect(() => {
+    wordSinceRef.current = performance.now();
+  }, [targetWord]);
+
+  useEffect(() => {
     if (!isDuelActive) {
       resetEngine();
       return;
@@ -62,7 +84,8 @@ export function useTypingEngine({
         return;
       }
 
-      if (isJammed) return;
+      // the space bar and the numbers let abilities out, and no word has them
+      if (/[\d ]/.test(event.key) || isJammed || performance.now() - wordSinceRef.current < graceMs) return;
 
       if (!startTimeRef.current) {
         startTimeRef.current = performance.now();
@@ -75,7 +98,8 @@ export function useTypingEngine({
       if (key === expectedChar) {
         correctKeystrokesRef.current += 1;
         const nextInput = typedInput + key;
-        setTypedInput(nextInput);
+        setTyped({ word: targetWord, text: nextInput });
+        onHit?.(typedInput.length);
 
         if (nextInput === targetWord) {
           comboRef.current += 1;
@@ -84,11 +108,11 @@ export function useTypingEngine({
           resetEngine();
         }
       } else {
-        // Revolver jammed penalty: 250ms lockout
+        // Jammed weapon: locked out for a moment
         setIsJammed(true);
         comboRef.current = 0;
-        onMismatch?.();
-        setTimeout(() => setIsJammed(false), 250);
+        onMismatch?.(typedInput.length);
+        setTimeout(() => setIsJammed(false), jamMs);
       }
     };
 
@@ -101,7 +125,10 @@ export function useTypingEngine({
     typedInput,
     calculateTelemetry,
     onSuccess,
+    onHit,
     onMismatch,
+    jamMs,
+    graceMs,
     resetEngine,
   ]);
 
